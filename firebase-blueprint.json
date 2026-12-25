@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with tenant binding and display info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "admin", "editor", "viewer"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "tenantId", "role", "createdAt", "updatedAt"]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "B2B organization workspace with customer category and subscription package.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["kucuk_isletme", "zincir_market", "eticaret_stoklu", "dropshipping"] },
+        "plan": { "type": "string", "enum": ["baslangic", "buyume", "kurumsal"] },
+        "billingCycle": { "type": "string", "enum": ["aylik", "yillik"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "plan", "billingCycle", "ownerId", "createdAt", "updatedAt"]
+    },
+    "TenantMember": {
+      "title": "TenantMember",
+      "description": "Role-based membership document inside a tenant.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "admin", "editor", "viewer"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "tenantId", "role", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "SKU catalog item scoped to a tenant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "unitCost": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "leadTimeDays": { "type": "number" },
+        "safetyStock": { "type": "number" },
+        "reorderPoint": { "type": "number" },
+        "serviceLevel": { "type": "number" },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tenantId", "sku", "name", "category", "unitCost", "unitPrice", "leadTimeDays", "createdAt", "updatedAt"]
+    },
+    "Warehouse": {
+      "title": "Warehouse",
+      "description": "Warehouse or retail branch location.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "type": { "type": "string", "enum": ["depo", "sube"] },
+        "capacity": { "type": "number" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tenantId", "name", "city", "type", "capacity", "createdAt"]
+    },
+    "StockLevel": {
+      "title": "StockLevel",
+      "description": "Stock quantity for a product in a warehouse.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quantity": { "type": "number" },
+        "inTransitQty": { "type": "number" },
+        "reservedQty": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tenantId", "productId", "warehouseId", "quantity", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Sales, purchase, or return order header.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 128 },
+        "city": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["sale", "purchase", "return"] },
+        "status": { "type": "string", "enum": ["pending", "processing", "shipped", "completed", "cancelled"] },
+        "totalAmount": { "type": "number" },
+        "orderDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tenantId", "type", "status", "totalAmount", "orderDate", "createdAt"]
+    },
+    "OrderItem": {
+      "title": "OrderItem",
+      "description": "Line item inside an order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "returnedQty": { "type": "number" }
+      },
+      "required": ["id", "tenantId", "orderId", "productId", "quantity", "unitPrice"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Vendor/supplier performance and lead time metrics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "avgLeadTimeDays": { "type": "number" },
+        "leadTimeStdDays": { "type": "number" },
+        "otifRate": { "type": "number" },
+        "defectRate": { "type": "number" },
+        "score": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tenantId", "name", "city", "avgLeadTimeDays", "otifRate", "score", "updatedAt"]
+    },
+    "Transfer": {
+      "title": "Transfer",
+      "description": "Stock transfer between warehouses/branches.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromWarehouseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toWarehouseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quantity": { "type": "number" },
+        "shippingCost": { "type": "number" },
+        "status": { "type": "string", "enum": ["proposed", "in_transit", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tenantId", "productId", "fromWarehouseId", "toWarehouseId", "quantity", "status", "createdAt", "updatedAt"]
+    },
+    "Forecast": {
+      "title": "Forecast",
+      "description": "Demand forecast output from ML service or moving-average fallback.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128 },
+        "modelName": { "type": "string", "maxLength": 64 },
+        "horizonDays": { "type": "number" },
+        "wape": { "type": "number" },
+        "mape": { "type": "number" },
+        "bias": { "type": "number" },
+        "isFallback": { "type": "boolean" },
+        "points": { "type": "array" },
+        "generatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tenantId", "productId", "modelName", "horizonDays", "isFallback", "points", "generatedAt"]
+    },
+    "Recommendation": {
+      "title": "Recommendation",
+      "description": "Decision Box actionable recommendation with SHAP explanation and user decision status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "warehouseId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "enum": ["siparis_ver", "transfer_et", "indirim_yap", "bekle", "durdur"] },
+        "quantity": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "expectedImpactTl": { "type": "number" },
+        "confidence": { "type": "number" },
+        "shapFactors": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "approved", "snoozed", "rejected"] },
+        "decidedBy": { "type": "string", "maxLength": 128 },
+        "decidedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tenantId", "productId", "action", "quantity", "dueDate", "expectedImpactTl", "confidence", "shapFactors", "status", "createdAt"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "E-commerce or marketplace channel sync status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "platform": { "type": "string", "enum": ["web", "trendyol", "hepsiburada", "shopify", "woocommerce"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "syncStatus": { "type": "string", "enum": ["synced", "warning", "error"] },
+        "lastSyncAt": { "type": "string", "format": "date-time" },
+        "errorCount": { "type": "number" }
+      },
+      "required": ["id", "tenantId", "platform", "name", "syncStatus", "lastSyncAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile containing PII and active tenant pointer."
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/Tenant" },
+      "description": "Tenant organization workspace with category and package tier."
+    },
+    "/tenants/{tenantId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/TenantMember" },
+      "description": "Tenant RBAC membership roster."
+    },
+    "/tenants/{tenantId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Tenant product catalog."
+    },
+    "/tenants/{tenantId}/warehouses/{warehouseId}": {
+      "schema": { "$ref": "#/entities/Warehouse" },
+      "description": "Tenant warehouses and store branches."
+    },
+    "/tenants/{tenantId}/stockLevels/{stockId}": {
+      "schema": { "$ref": "#/entities/StockLevel" },
+      "description": "Product stock levels per warehouse."
+    },
+    "/tenants/{tenantId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Tenant sales, purchase, and return orders."
+    },
+    "/tenants/{tenantId}/orderItems/{itemId}": {
+      "schema": { "$ref": "#/entities/OrderItem" },
+      "description": "Order line items."
+    },
+    "/tenants/{tenantId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Tenant suppliers and reliability scores."
+    },
+    "/tenants/{tenantId}/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/Transfer" },
+      "description": "Inter-warehouse stock transfers."
+    },
+    "/tenants/{tenantId}/forecasts/{forecastId}": {
+      "schema": { "$ref": "#/entities/Forecast" },
+      "description": "Demand forecasts generated by ML service or fallback."
+    },
+    "/tenants/{tenantId}/recommendations/{recId}": {
+      "schema": { "$ref": "#/entities/Recommendation" },
+      "description": "Decision Box ML recommendations and logged user actions."
+    },
+    "/tenants/{tenantId}/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/Channel" },
+      "description": "Connected e-commerce and marketplace channels."
+    }
+  }
+}

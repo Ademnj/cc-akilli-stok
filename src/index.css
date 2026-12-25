@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+    /* Theme inspired by Inventix clean pearl canvas + Cobalt Blue / Deep Teal + Amber accent */
+    --bg-canvas: #F8F9FB;
+    --bg-surface: #FFFFFF;
+    --bg-muted: #F1F4F9;
+    --border-hairline: #E5E9F0;
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #64748B;
+    --brand-primary: #165DFF;
+    --brand-teal: #0F766E;
+    --accent-amber: #F59E0B;
+  }
+
+  .dark {
+    --bg-canvas: #0B1120;
+    --bg-surface: #111827;
+    --bg-muted: #1E293B;
+    --border-hairline: #1F2937;
+    --text-primary: #F8FAFC;
+    --text-secondary: #CBD5E1;
+    --text-muted: #94A3B8;
+    --brand-primary: #3B82F6;
+    --brand-teal: #14B8A6;
+    --accent-amber: #FBBF24;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle diagonal stripe pattern matching reference comparison bars */
+.bg-hatched-bar {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(148, 163, 184, 0.25),
+    rgba(148, 163, 184, 0.25) 3px,
+    transparent 3px,
+    transparent 6px
+  );
+}
+
+.dark .bg-hatched-bar {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(148, 163, 184, 0.18),
+    rgba(148, 163, 184, 0.18) 3px,
+    transparent 3px,
+    transparent 6px
+  );
+}

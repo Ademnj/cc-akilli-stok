@@ -1,0 +1,490 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isTenantMember(tenantId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid));
+    }
+
+    function isTenantAdmin(tenantId) {
+      return isTenantMember(tenantId) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role in ['owner', 'admin'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'tenantId', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'tenantId', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid) && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidId(data.tenantId)
+        && data.role in ['owner', 'admin', 'editor', 'viewer']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenant(data, tenantId) {
+      return data.keys().hasAll(['id', 'name', 'category', 'plan', 'billingCycle', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'category', 'plan', 'billingCycle', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == tenantId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category in ['kucuk_isletme', 'zincir_market', 'eticaret_stoklu', 'dropshipping']
+        && data.plan in ['baslangic', 'buyume', 'kurumsal']
+        && data.billingCycle in ['aylik', 'yillik']
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenantMember(data, tenantId, memberId) {
+      return data.keys().hasAll(['uid', 'tenantId', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'tenantId', 'role', 'createdAt'])
+        && isValidId(data.uid) && data.uid == memberId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && data.role in ['owner', 'admin', 'editor', 'viewer']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProduct(data, tenantId, productId) {
+      return data.keys().hasAll(['id', 'tenantId', 'sku', 'name', 'category', 'unitCost', 'unitPrice', 'leadTimeDays', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'sku', 'name', 'category', 'unitCost', 'unitPrice', 'leadTimeDays', 'safetyStock', 'reorderPoint', 'serviceLevel', 'expiryDate', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == productId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.unitCost is number && data.unitCost >= 0
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.leadTimeDays is number && data.leadTimeDays >= 0
+        && (!('safetyStock' in data) || (data.safetyStock is number && data.safetyStock >= 0))
+        && (!('reorderPoint' in data) || (data.reorderPoint is number && data.reorderPoint >= 0))
+        && (!('serviceLevel' in data) || (data.serviceLevel is number && data.serviceLevel >= 0.5 && data.serviceLevel <= 0.999))
+        && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWarehouse(data, tenantId, warehouseId) {
+      return data.keys().hasAll(['id', 'tenantId', 'name', 'city', 'type', 'capacity', 'createdAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'name', 'city', 'type', 'capacity', 'lat', 'lng', 'createdAt'])
+        && isValidId(data.id) && data.id == warehouseId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 64
+        && data.type in ['depo', 'sube']
+        && data.capacity is number && data.capacity > 0
+        && (!('lat' in data) || data.lat is number)
+        && (!('lng' in data) || data.lng is number)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStockLevel(data, tenantId, stockId) {
+      return data.keys().hasAll(['id', 'tenantId', 'productId', 'warehouseId', 'quantity', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'productId', 'warehouseId', 'quantity', 'inTransitQty', 'reservedQty', 'updatedAt'])
+        && isValidId(data.id) && data.id == stockId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && isValidId(data.productId)
+        && isValidId(data.warehouseId)
+        && data.quantity is number && data.quantity >= 0
+        && (!('inTransitQty' in data) || (data.inTransitQty is number && data.inTransitQty >= 0))
+        && (!('reservedQty' in data) || (data.reservedQty is number && data.reservedQty >= 0))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data, tenantId, orderId) {
+      return data.keys().hasAll(['id', 'tenantId', 'type', 'status', 'totalAmount', 'orderDate', 'createdAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'channelId', 'city', 'type', 'status', 'totalAmount', 'orderDate', 'createdAt'])
+        && isValidId(data.id) && data.id == orderId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && (!('channelId' in data) || (data.channelId is string && data.channelId.size() <= 128))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 64))
+        && data.type in ['sale', 'purchase', 'return']
+        && data.status in ['pending', 'processing', 'shipped', 'completed', 'cancelled']
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.orderDate is string && data.orderDate.size() >= 4 && data.orderDate.size() <= 32
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrderItem(data, tenantId, itemId) {
+      return data.keys().hasAll(['id', 'tenantId', 'orderId', 'productId', 'quantity', 'unitPrice'])
+        && data.keys().hasOnly(['id', 'tenantId', 'orderId', 'productId', 'warehouseId', 'quantity', 'unitPrice', 'unitCost', 'returnedQty'])
+        && isValidId(data.id) && data.id == itemId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && isValidId(data.orderId)
+        && isValidId(data.productId)
+        && (!('warehouseId' in data) || isValidId(data.warehouseId))
+        && data.quantity is number && data.quantity > 0
+        && data.unitPrice is number && data.unitPrice >= 0
+        && (!('unitCost' in data) || (data.unitCost is number && data.unitCost >= 0))
+        && (!('returnedQty' in data) || (data.returnedQty is number && data.returnedQty >= 0));
+    }
+
+    function isValidSupplier(data, tenantId, supplierId) {
+      return data.keys().hasAll(['id', 'tenantId', 'name', 'city', 'avgLeadTimeDays', 'otifRate', 'score', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'name', 'city', 'avgLeadTimeDays', 'leadTimeStdDays', 'otifRate', 'defectRate', 'score', 'updatedAt'])
+        && isValidId(data.id) && data.id == supplierId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 64
+        && data.avgLeadTimeDays is number && data.avgLeadTimeDays >= 0
+        && (!('leadTimeStdDays' in data) || (data.leadTimeStdDays is number && data.leadTimeStdDays >= 0))
+        && data.otifRate is number && data.otifRate >= 0 && data.otifRate <= 1
+        && (!('defectRate' in data) || (data.defectRate is number && data.defectRate >= 0 && data.defectRate <= 1))
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransfer(data, tenantId, transferId) {
+      return data.keys().hasAll(['id', 'tenantId', 'productId', 'fromWarehouseId', 'toWarehouseId', 'quantity', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'productId', 'fromWarehouseId', 'toWarehouseId', 'quantity', 'shippingCost', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id) && data.id == transferId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && isValidId(data.productId)
+        && isValidId(data.fromWarehouseId)
+        && isValidId(data.toWarehouseId)
+        && data.quantity is number && data.quantity > 0
+        && (!('shippingCost' in data) || (data.shippingCost is number && data.shippingCost >= 0))
+        && data.status in ['proposed', 'in_transit', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidForecast(data, tenantId, forecastId) {
+      return data.keys().hasAll(['id', 'tenantId', 'productId', 'modelName', 'horizonDays', 'isFallback', 'points', 'generatedAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'productId', 'warehouseId', 'modelName', 'horizonDays', 'wape', 'mape', 'bias', 'isFallback', 'points', 'generatedAt'])
+        && isValidId(data.id) && data.id == forecastId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && isValidId(data.productId)
+        && (!('warehouseId' in data) || isValidId(data.warehouseId))
+        && data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 64
+        && data.horizonDays is number && data.horizonDays >= 1 && data.horizonDays <= 365
+        && (!('wape' in data) || data.wape is number)
+        && (!('mape' in data) || data.mape is number)
+        && (!('bias' in data) || data.bias is number)
+        && data.isFallback is bool
+        && data.points is list && data.points.size() <= 90 && (data.points.size() == 0 || data.points[0] is map)
+        && data.generatedAt is timestamp;
+    }
+
+    function isValidRecommendation(data, tenantId, recId) {
+      return data.keys().hasAll(['id', 'tenantId', 'productId', 'action', 'quantity', 'dueDate', 'expectedImpactTl', 'confidence', 'shapFactors', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'productId', 'warehouseId', 'action', 'quantity', 'dueDate', 'expectedImpactTl', 'confidence', 'shapFactors', 'status', 'decidedBy', 'decidedAt', 'createdAt'])
+        && isValidId(data.id) && data.id == recId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && isValidId(data.productId)
+        && (!('warehouseId' in data) || isValidId(data.warehouseId))
+        && data.action in ['siparis_ver', 'transfer_et', 'indirim_yap', 'bekle', 'durdur']
+        && data.quantity is number && data.quantity >= 0
+        && data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 32
+        && data.expectedImpactTl is number
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 1
+        && data.shapFactors is list && data.shapFactors.size() <= 5 && (data.shapFactors.size() == 0 || data.shapFactors[0] is map)
+        && data.status in ['pending', 'approved', 'snoozed', 'rejected']
+        && (!('decidedBy' in data) || isValidId(data.decidedBy))
+        && (!('decidedAt' in data) || data.decidedAt is timestamp)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChannel(data, tenantId, channelId) {
+      return data.keys().hasAll(['id', 'tenantId', 'platform', 'name', 'syncStatus', 'lastSyncAt'])
+        && data.keys().hasOnly(['id', 'tenantId', 'platform', 'name', 'syncStatus', 'lastSyncAt', 'errorCount'])
+        && isValidId(data.id) && data.id == channelId
+        && isValidId(data.tenantId) && data.tenantId == tenantId
+        && data.platform in ['web', 'trendyol', 'hepsiburada', 'shopify', 'woocommerce']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.syncStatus in ['synced', 'warning', 'error']
+        && data.lastSyncAt is timestamp
+        && (!('errorCount' in data) || (data.errorCount is number && data.errorCount >= 0));
+    }
+
+    // --- Collection Rules ---
+
+    // Private User Profiles (PII Isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'owner'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'tenantId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Tenants Root
+    match /tenants/{tenantId} {
+      allow get: if isSignedIn() && isValidId(tenantId) && isTenantMember(tenantId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(tenantId)
+        && isValidTenant(incoming(), tenantId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid));
+      allow update: if isVerified() && isValidId(tenantId)
+        && isValidTenant(incoming(), tenantId)
+        && isTenantAdmin(tenantId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'plan', 'billingCycle', 'updatedAt']);
+      allow delete: if false;
+
+      // Members Subcollection (Master Gate & RBAC)
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(memberId)
+          && (request.auth.uid == memberId || isTenantMember(tenantId));
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(memberId)
+          && isValidTenantMember(incoming(), tenantId, memberId)
+          && incoming().createdAt == request.time
+          && (
+            (memberId == request.auth.uid && incoming().role == 'owner'
+              && getAfter(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerId == request.auth.uid)
+            || (isTenantAdmin(tenantId) && incoming().role in ['admin', 'editor', 'viewer'])
+          );
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(memberId)
+          && isValidTenantMember(incoming(), tenantId, memberId)
+          && isTenantAdmin(tenantId)
+          && incoming().uid == existing().uid
+          && incoming().tenantId == existing().tenantId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(memberId)
+          && isTenantAdmin(tenantId) && memberId != request.auth.uid;
+      }
+
+      // Products
+      match /products/{productId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(productId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(productId)
+          && isValidProduct(incoming(), tenantId, productId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(productId)
+          && isValidProduct(incoming(), tenantId, productId)
+          && isTenantMember(tenantId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['sku', 'name', 'category', 'unitCost', 'unitPrice', 'leadTimeDays', 'safetyStock', 'reorderPoint', 'serviceLevel', 'expiryDate', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(productId) && isTenantAdmin(tenantId);
+      }
+
+      // Warehouses
+      match /warehouses/{warehouseId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(warehouseId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(warehouseId)
+          && isValidWarehouse(incoming(), tenantId, warehouseId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(warehouseId)
+          && isValidWarehouse(incoming(), tenantId, warehouseId)
+          && isTenantMember(tenantId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'type', 'capacity', 'lat', 'lng']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(warehouseId) && isTenantAdmin(tenantId);
+      }
+
+      // StockLevels
+      match /stockLevels/{stockId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(stockId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(stockId)
+          && isValidStockLevel(incoming(), tenantId, stockId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(stockId)
+          && isValidStockLevel(incoming(), tenantId, stockId)
+          && isTenantMember(tenantId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'inTransitQty', 'reservedQty', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(stockId) && isTenantAdmin(tenantId);
+      }
+
+      // Orders
+      match /orders/{orderId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(orderId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(orderId)
+          && isValidOrder(incoming(), tenantId, orderId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(orderId)
+          && isValidOrder(incoming(), tenantId, orderId)
+          && isTenantMember(tenantId)
+          && existing().status != 'cancelled'
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'totalAmount']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(orderId) && isTenantAdmin(tenantId);
+      }
+
+      // OrderItems
+      match /orderItems/{itemId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(itemId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(itemId)
+          && isValidOrderItem(incoming(), tenantId, itemId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId));
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(itemId)
+          && isValidOrderItem(incoming(), tenantId, itemId)
+          && isTenantMember(tenantId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['returnedQty']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(itemId) && isTenantAdmin(tenantId);
+      }
+
+      // Suppliers
+      match /suppliers/{supplierId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(supplierId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(supplierId)
+          && isValidSupplier(incoming(), tenantId, supplierId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(supplierId)
+          && isValidSupplier(incoming(), tenantId, supplierId)
+          && isTenantMember(tenantId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'avgLeadTimeDays', 'leadTimeStdDays', 'otifRate', 'defectRate', 'score', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(supplierId) && isTenantAdmin(tenantId);
+      }
+
+      // Transfers
+      match /transfers/{transferId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(transferId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(transferId)
+          && isValidTransfer(incoming(), tenantId, transferId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(transferId)
+          && isValidTransfer(incoming(), tenantId, transferId)
+          && isTenantMember(tenantId)
+          && !(existing().status in ['completed', 'cancelled'])
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'shippingCost', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(transferId) && isTenantAdmin(tenantId);
+      }
+
+      // Forecasts
+      match /forecasts/{forecastId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(forecastId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(forecastId)
+          && isValidForecast(incoming(), tenantId, forecastId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().generatedAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(forecastId)
+          && isValidForecast(incoming(), tenantId, forecastId)
+          && isTenantMember(tenantId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().generatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['modelName', 'horizonDays', 'wape', 'mape', 'bias', 'isFallback', 'points', 'generatedAt']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(forecastId) && isTenantAdmin(tenantId);
+      }
+
+      // Recommendations (Decision Box)
+      match /recommendations/{recId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(recId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(recId)
+          && isValidRecommendation(incoming(), tenantId, recId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(recId)
+          && isValidRecommendation(incoming(), tenantId, recId)
+          && isTenantMember(tenantId)
+          && !(existing().status in ['approved', 'rejected'])
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().createdAt == existing().createdAt
+          && incoming().decidedBy == request.auth.uid
+          && incoming().decidedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(recId) && isTenantAdmin(tenantId);
+      }
+
+      // Channels
+      match /channels/{channelId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(channelId) && isTenantMember(tenantId);
+        allow list: if isSignedIn() && isValidId(tenantId) && resource.data.tenantId == tenantId && isTenantMember(tenantId);
+        allow create: if isVerified() && isValidId(tenantId) && isValidId(channelId)
+          && isValidChannel(incoming(), tenantId, channelId)
+          && isTenantMember(tenantId)
+          && exists(/databases/$(database)/documents/tenants/$(tenantId))
+          && incoming().lastSyncAt == request.time;
+        allow update: if isVerified() && isValidId(tenantId) && isValidId(channelId)
+          && isValidChannel(incoming(), tenantId, channelId)
+          && isTenantMember(tenantId)
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().lastSyncAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['syncStatus', 'lastSyncAt', 'errorCount']);
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(channelId) && isTenantAdmin(tenantId);
+      }
+    }
+  }
+}

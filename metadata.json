@@ -1,0 +1,6 @@
+{
+  "name": "CC Akıllı Stok",
+  "description": "İşletmelere ML tabanlı talep tahmini ve net aksiyon önerisi sunan B2B stok ve tedarik zinciri platformu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
